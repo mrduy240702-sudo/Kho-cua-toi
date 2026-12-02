@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Thử lặp video</title>
+<style>
+html,body{margin:0;background:#000;color:#fff;font:14px -apple-system,sans-serif}
+#stage{position:fixed;inset:0 0 270px 0;background:#111;display:grid;place-items:center;overflow:hidden}
+#stage video{max-width:100%;max-height:100%}
+#panel{position:fixed;left:0;right:0;bottom:0;height:270px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#1b1b26;overflow:auto}
+label{display:block;margin:3px 0}
+button{font:inherit;padding:10px 14px;margin:4px 4px 4px 0;border-radius:10px;border:0;background:#6b5bd2;color:#fff}
+#log{font:12px/1.5 ui-monospace,monospace;color:#cfc8ff;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="panel">
+  <input id="file" type="file" accept="video/*">
+  <div>
+    <label><input type="radio" name="m" value="1" checked> 1. Lặp mặc định của iOS (như app hiện tại)</label>
+    <label><input type="radio" name="m" value="2"> 2. Tự lặp: tua về đầu trước khi hết 0,12 giây</label>
+    <label><input type="radio" name="m" value="3"> 3. Tự lặp: chờ hết rồi tua về đầu và phát</label>
+    <label><input type="radio" name="m" value="4"> 4. Lặp mặc định nhưng tắt tiếng (để so sánh)</label>
+  </div>
+  <button id="go">Phát thử (6 vòng)</button>
+  <div id="log"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const stage=$('#stage'),logEl=$('#log');
+const names={1:'1 lặp iOS',2:'2 tua sớm',3:'3 chờ hết',4:'4 tắt tiếng'};
+const res={};
+let video=null,token=0;
+function show(){
+  const avg=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length);
+  logEl.textContent=Object.keys(res).sort().map(k=>{const a=res[k];return names[k]+': đứng hình TB '+avg(a)+'ms | '+a.map(Math.round).join(' ');}).join('\n')+'\n(đứng hình = chỗ ngắt giữa 2 khung hình ở điểm quay về đầu; trừ thời gian 1 khung. Số nhỏ = mượt)';
+}
+function run(){
+  const f=$('#file').files[0];if(!f){logEl.textContent='Chọn một video ngắn (5–15 giây) có tiếng trước.';return;}
+  const m=$('input[name=m]:checked').value,my=++token;
+  if(video){video.pause();video.removeAttribute('src');video.load();video.remove();}
+  video=document.createElement('video');video.playsInline=true;video.setAttribute('playsinline','');
+  video.src=URL.createObjectURL(f);video.muted=(m==='4');
+  video.loop=(m==='1'||m==='4');
+  stage.replaceChildren(video);
+  res[m]=[];let loops=0,prevMedia=-1,prevWall=0;
+  const frame=(now,meta)=>{
+    if(my!==token)return;
+    const wall=performance.now();
+    if(prevMedia>=0&&meta.mediaTime+0.25<prevMedia){ // quay về đầu
+      const dt=wall-prevWall,expected=1000/30;
+      res[m].push(Math.max(0,dt-expected));loops++;show();
+      if(loops>=6){video.pause();return;}
+    }
+    prevMedia=meta.mediaTime;prevWall=wall;
+    video.requestVideoFrameCallback(frame);
+  };
+  video.requestVideoFrameCallback(frame);
+  if(m==='2'){
+    const tick=()=>{
+      if(my!==token)return;
+      const d=video.duration;
+      if(d&&d-video.currentTime<0.12&&!video._jumped){video._jumped=true;video.currentTime=0;setTimeout(()=>{video._jumped=false;},400);}
+      requestAnimationFrame(tick);
+    };requestAnimationFrame(tick);
+  }
+  if(m==='3')video.addEventListener('ended',()=>{if(my!==token)return;video.currentTime=0;video.play().catch(()=>{});});
+  video.play().catch(e=>{logEl.textContent='Lỗi phát: '+e.name;});
+}
+$('#go').addEventListener('click',run);
+$('#file').addEventListener('change',()=>{logEl.textContent='Đã chọn video. Bấm "Phát thử".';});
+</script>
+</body>
+</html>
