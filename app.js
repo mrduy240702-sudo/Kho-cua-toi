@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.6';
+  const APP_VERSION = '1.0.7';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -487,7 +487,7 @@
         resolve(database);
       };
       request.onerror=()=>reject(request.error);
-      request.onblocked=()=>reject(new Error('Đang có tab cũ giữ cơ sở dữ liệu. Hãy đóng các tab Kho của tui rồi mở lại.'));
+      request.onblocked=()=>reject(new Error('Đang có tab cũ giữ cơ sở dữ liệu. Hãy đóng các tab Kho của tôi rồi mở lại.'));
     });
   }
   function reqPromise(request){return new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
@@ -722,7 +722,7 @@
   function showFontSheet(){
     const choices=Object.entries(APP_FONTS).map(([id,font])=>
       '<button type="button" class="font-choice '+((settings.fontFamily||'system')===id?'selected':'')+'" data-font-choice="'+id+'">'
-      +'<span class="font-choice-preview font-preview-'+id+'">Kho của tui · Ảnh kỷ niệm</span>'
+      +'<span class="font-choice-preview font-preview-'+id+'">Kho của tôi · Ảnh kỷ niệm</span>'
       +'<span class="font-choice-copy"><strong>'+font.label+'</strong><small>'+(
         id==='system'?'Phông mặc định của thiết bị':
         id==='rounded'?'Nét mềm, bo tròn':
@@ -936,13 +936,13 @@
   function passwordAutoFillHelp(){
     showSheet('Dùng Face ID với Mật khẩu iPhone',
       '<ol class="security-help-list">'+
-      '<li>Thiết lập hoặc đổi mã PIN trong Kho của tui. Khi iPhone hỏi có lưu mật khẩu không, chọn <strong>Lưu</strong>.</li>'+
+      '<li>Thiết lập hoặc đổi mã PIN trong Kho của tôi. Khi iPhone hỏi có lưu mật khẩu không, chọn <strong>Lưu</strong>.</li>'+
       '<li>Nếu không hiện lời nhắc, mở ứng dụng <strong>Mật khẩu</strong> trên iPhone và tạo mục mới cho website <strong>'+esc(location.hostname)+'</strong>.</li>'+
-      '<li>Đặt tên tài khoản là <strong>'+PASSWORD_AUTOFILL_USERNAME+'</strong> và mật khẩu là mã PIN của Kho của tui.</li>'+
+      '<li>Đặt tên tài khoản là <strong>'+PASSWORD_AUTOFILL_USERNAME+'</strong> và mật khẩu là mã PIN của Kho của tôi.</li>'+
       '<li>Trong Cài đặt iPhone, bật <strong>Tự động điền mật khẩu và mã khóa</strong>, đồng thời cho phép iCloud Keychain/Mật khẩu.</li>'+
-      '<li>Khi mở Kho của tui, chạm ô tài khoản hoặc PIN, chọn thông tin đã lưu trong thanh Mật khẩu. iPhone sẽ xác thực bằng Face ID rồi điền PIN.</li>'+
+      '<li>Khi mở Kho của tôi, chạm ô tài khoản hoặc PIN, chọn thông tin đã lưu trong thanh Mật khẩu. iPhone sẽ xác thực bằng Face ID rồi điền PIN.</li>'+
       '</ol>'+
-      '<p class="security-disclaimer">Face ID được iOS xử lý. Kho của tui không nhận hoặc lưu dữ liệu khuôn mặt. Nếu không có mục mật khẩu được lưu cho đúng tài khoản, iOS sẽ không hiện gợi ý AutoFill.</p>');
+      '<p class="security-disclaimer">Face ID được iOS xử lý. Kho của tôi không nhận hoặc lưu dữ liệu khuôn mặt. Nếu không có mục mật khẩu được lưu cho đúng tài khoản, iOS sẽ không hiện gợi ý AutoFill.</p>');
   }
   async function securitySettingsSheet(){
     const config=securityConfig;
@@ -977,7 +977,7 @@
     };
   }
   function lockScreenMarkup(){
-    return '<div class="app-lock-card"><div class="app-lock-icon">⌑</div><h1>Kho của tui</h1><p>Nhập mã PIN hoặc tự điền bằng Face ID</p>'+
+    return '<div class="app-lock-card"><div class="app-lock-icon">⌑</div><h1>Kho của tôi</h1><p>Nhập mã PIN hoặc tự điền bằng Face ID</p>'+
       '<form id="app-unlock-form" autocomplete="on">'+
       '<label class="app-lock-account-label" for="app-unlock-username">Tài khoản</label>'+
       '<input id="app-unlock-username" class="app-lock-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" value="'+PASSWORD_AUTOFILL_USERNAME+'">'+
@@ -1963,7 +1963,7 @@
       +'<button type="button" class="primary-button nologo-download" id="nologo-download-video" hidden>Tải video và lưu vào kho</button>'
       +'<button type="button" class="primary-button nologo-download" id="nologo-download-album" hidden>Tải album và lưu vào kho</button>'
       +'<button type="button" class="soft-button nologo-open-vault" id="nologo-open-vault" hidden>Mở kho Mục của NoLogo</button></div></div>'
-      +'<div class="nologo-notice"><strong>Lưu trữ riêng tư trên thiết bị</strong><p>Video và ảnh được lưu nguyên dữ liệu tải về trong IndexedDB của Kho của tui, không qua máy chủ lưu trữ của ứng dụng. Với album ZIP, Kho sẽ giải nén các ảnh/video có thể đọc; nếu không giải nén được, ZIP gốc sẽ được giữ trong nhóm Album ZIP.</p><p>Chất lượng thực tế phụ thuộc nguồn công khai TikTok/Douyin. NoLogo không tự xóa watermark.</p></div>'
+      +'<div class="nologo-notice"><strong>Lưu trữ riêng tư trên thiết bị</strong><p>Video và ảnh được lưu nguyên dữ liệu tải về trong IndexedDB của Kho của tôi, không qua máy chủ lưu trữ của ứng dụng. Với album ZIP, Kho sẽ giải nén các ảnh/video có thể đọc; nếu không giải nén được, ZIP gốc sẽ được giữ trong nhóm Album ZIP.</p><p>Chất lượng thực tế phụ thuộc nguồn công khai TikTok/Douyin. NoLogo không tự xóa watermark.</p></div>'
       +'</section>',
       'nologo',
       ()=>{
@@ -2064,7 +2064,7 @@
   function updateMusicMediaSession(){
     const item=musicPlayer.current;if(!item||!navigator.mediaSession)return;
     try{
-      if(typeof MediaMetadata==='function'){const art=item.artworkBlob?[{src:musicArtworkUrl(item),sizes:'512x512',type:item.artworkBlob.type||'image/jpeg'}]:[];navigator.mediaSession.metadata=new MediaMetadata({title:item.name||'Không rõ tên bài hát',artist:item.artist||'Nghệ sĩ chưa rõ',album:item.album||'Kho của tui',artwork:art});}
+      if(typeof MediaMetadata==='function'){const art=item.artworkBlob?[{src:musicArtworkUrl(item),sizes:'512x512',type:item.artworkBlob.type||'image/jpeg'}]:[];navigator.mediaSession.metadata=new MediaMetadata({title:item.name||'Không rõ tên bài hát',artist:item.artist||'Nghệ sĩ chưa rõ',album:item.album||'Kho của tôi',artwork:art});}
       navigator.mediaSession.playbackState=musicAudio.paused?'paused':'playing';
     }catch(error){console.warn('Không cập nhật được màn hình khóa:',error);}
     updateMusicPositionState();
@@ -2431,7 +2431,7 @@
       return '<div class="vault-card" data-id="'+esc(v.id)+'" data-sort-id="'+esc(v.id)+'" style="--cover:'+cover+'"><button class="vault-card-open" type="button" data-action="open-vault" data-id="'+esc(v.id)+'"><span class="card-icon">'+icon+'</span>'+protectedTag+'<span class="vault-info"><span class="vault-name">'+esc(v.name)+'</span><span class="vault-meta">'+count+' mục</span></span></button></div>';
     }).join('')||'<div class="empty-state">Chưa có kho nào.</div>';
     const sortButton='<button class="soft-button card-sort-toggle" data-action="toggle-vault-sorting">'+(vaultSorting?'✓ Xong':'⇅ Sắp xếp')+'</button>';
-    await renderMainContent('<section class="hero" id="home-hero"><button class="hero-edit" type="button" data-action="home-wallpaper" aria-label="Thay ảnh nền trang chủ">▧</button><h1>Kho của tui</h1><p>Không gian lưu trữ riêng của bạn</p></section><label class="searchbox"><span>⌕</span><input id="home-search" placeholder="Tìm ảnh, video, tài liệu..." aria-label="Tìm kiếm"></label><div class="section-heading"><h2>Các kho của bạn</h2><div class="heading-actions"><span class="count" id="vault-count">'+list.length+' kho</span>'+sortButton+'</div></div>'+(vaultSorting?'<p class="card-sort-hint">Giữ một kho rồi kéo đến vị trí bạn muốn</p>':'')+'<div class="vault-grid" id="vault-grid">'+cards+'</div>','home',()=>{
+    await renderMainContent('<section class="hero" id="home-hero"><button class="hero-edit" type="button" data-action="home-wallpaper" aria-label="Thay ảnh nền trang chủ">▧</button><h1>Kho của tôi</h1><p>Không gian lưu trữ riêng của bạn</p></section><label class="searchbox"><span>⌕</span><input id="home-search" placeholder="Tìm ảnh, video, tài liệu..." aria-label="Tìm kiếm"></label><div class="section-heading"><h2>Các kho của bạn</h2><div class="heading-actions"><span class="count" id="vault-count">'+list.length+' kho</span>'+sortButton+'</div></div>'+(vaultSorting?'<p class="card-sort-hint">Giữ một kho rồi kéo đến vị trí bạn muốn</p>':'')+'<div class="vault-grid" id="vault-grid">'+cards+'</div>','home',()=>{
       setNav('home');
       setScreenLayout('home');
       setPageActions('<button class="primary-button page-action-button" data-action="create-vault">＋ Tạo kho mới</button>');
@@ -4298,7 +4298,7 @@
     }else if(isText){
       preview='<div class="document-text-preview" id="document-text-preview"><div class="document-loading">Đang đọc tài liệu…</div></div>';
     }else if(isExecutable){
-      preview='<div class="document-unsupported executable-notice"><div class="document-unsupported-icon">⚙</div><strong>Đây là tệp chương trình Windows (.EXE)</strong><p>Kho của tui chạy trong trình duyệt nên không thể thực thi EXE bên trong ứng dụng. Tệp gốc vẫn được giữ nguyên. Tải xuống trên PC rồi mở bằng Windows Explorer khi bạn tin tưởng nguồn tệp.</p></div>';
+      preview='<div class="document-unsupported executable-notice"><div class="document-unsupported-icon">⚙</div><strong>Đây là tệp chương trình Windows (.EXE)</strong><p>Kho của tôi chạy trong trình duyệt nên không thể thực thi EXE bên trong ứng dụng. Tệp gốc vẫn được giữ nguyên. Tải xuống trên PC rồi mở bằng Windows Explorer khi bạn tin tưởng nguồn tệp.</p></div>';
     }else if(isWord){
       preview='<div class="document-unsupported office-open-notice"><div class="document-unsupported-icon">W</div><strong>Mở tài liệu Word đầy đủ</strong><p>Bản xem trước trong kho chỉ đọc nội dung cơ bản, không giữ toàn bộ định dạng, bố cục, phông chữ, hình ảnh và tính năng chỉnh sửa của Word. Hãy dùng “Mở bằng Word / ứng dụng khác” để chuyển tệp gốc sang ứng dụng phù hợp.</p><div class="document-text-preview office-document-preview" id="office-document-preview"><div class="document-loading">Đang đọc bản xem trước…</div></div></div>';
     }else if(isOffice){
@@ -4502,7 +4502,7 @@
   async function settingsPage(){
     beginNavigation();
     route={page:'settings'};
-    await renderMainContent(pageHead('Cài đặt','home')+'<div class="setting-group"><h3>Cá nhân hóa</h3><button class="setting-row" data-setting="theme"><span class="setting-icon">◐</span><span class="setting-copy"><strong>Giao diện</strong><small>Đang dùng: '+themeLabel()+'</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="font"><span class="setting-icon">Aa</span><span class="setting-copy"><strong>Kiểu chữ</strong><small>Đang dùng: '+fontLabel()+'</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="wallpaper"><span class="setting-icon">▧</span><span class="setting-copy"><strong>Hình nền ứng dụng</strong><small>Thay ảnh nền chung</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="accent"><span class="setting-icon">◉</span><span class="setting-copy"><strong>Màu nhấn</strong><small>Chọn màu sắc giao diện</small></span><span class="chevron">›</span></button></div><div class="setting-group"><h3>Dữ liệu</h3><button class="setting-row" data-setting="storage"><span class="setting-icon">▤</span><span class="setting-copy"><strong>Dung lượng lưu trữ</strong><small>Xem dữ liệu đã lưu trên thiết bị</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="trash"><span class="setting-icon">⌫</span><span class="setting-copy"><strong>Thùng rác</strong><small>Khôi phục hoặc xóa vĩnh viễn</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="backup"><span class="setting-icon">☁</span><span class="setting-copy"><strong>Sao lưu và khôi phục</strong><small>Xuất hoặc nhập dữ liệu kho</small></span><span class="chevron">›</span></button></div><div class="setting-group"><h3>Bảo mật</h3><button class="setting-row" data-setting="security"><span class="setting-icon">♙</span><span class="setting-copy"><strong>Mật khẩu và Face ID</strong><small>Thiết lập bảo vệ kho</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="lock"><span class="setting-icon">🔒</span><span class="setting-copy"><strong>Khóa ứng dụng</strong><small>Khóa ngay màn hình hiện tại</small></span><span class="chevron">›</span></button></div><div class="setting-group"><h3>Ứng dụng</h3><button class="setting-row"><span class="setting-icon">ⓘ</span><span class="setting-copy"><strong>Thông tin ứng dụng</strong><small>Kho của tui · Bản thử '+APP_VERSION+' · '+APP_PLATFORM+' · Cập nhật '+APP_RELEASE_DATE+'</small></span></button><button class="setting-row" data-setting="refresh"><span class="setting-icon">↻</span><span class="setting-copy"><strong>Kiểm tra bản cập nhật</strong><small>Kiểm tra phiên bản mới từ GitHub</small></span><span class="chevron">›</span></button></div>','settings',()=>{
+    await renderMainContent(pageHead('Cài đặt','home')+'<div class="setting-group"><h3>Cá nhân hóa</h3><button class="setting-row" data-setting="theme"><span class="setting-icon">◐</span><span class="setting-copy"><strong>Giao diện</strong><small>Đang dùng: '+themeLabel()+'</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="font"><span class="setting-icon">Aa</span><span class="setting-copy"><strong>Kiểu chữ</strong><small>Đang dùng: '+fontLabel()+'</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="wallpaper"><span class="setting-icon">▧</span><span class="setting-copy"><strong>Hình nền ứng dụng</strong><small>Thay ảnh nền chung</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="accent"><span class="setting-icon">◉</span><span class="setting-copy"><strong>Màu nhấn</strong><small>Chọn màu sắc giao diện</small></span><span class="chevron">›</span></button></div><div class="setting-group"><h3>Dữ liệu</h3><button class="setting-row" data-setting="storage"><span class="setting-icon">▤</span><span class="setting-copy"><strong>Dung lượng lưu trữ</strong><small>Xem dữ liệu đã lưu trên thiết bị</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="trash"><span class="setting-icon">⌫</span><span class="setting-copy"><strong>Thùng rác</strong><small>Khôi phục hoặc xóa vĩnh viễn</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="backup"><span class="setting-icon">☁</span><span class="setting-copy"><strong>Sao lưu và khôi phục</strong><small>Xuất hoặc nhập dữ liệu kho</small></span><span class="chevron">›</span></button></div><div class="setting-group"><h3>Bảo mật</h3><button class="setting-row" data-setting="security"><span class="setting-icon">♙</span><span class="setting-copy"><strong>Mật khẩu và Face ID</strong><small>Thiết lập bảo vệ kho</small></span><span class="chevron">›</span></button><button class="setting-row" data-setting="lock"><span class="setting-icon">🔒</span><span class="setting-copy"><strong>Khóa ứng dụng</strong><small>Khóa ngay màn hình hiện tại</small></span><span class="chevron">›</span></button></div><div class="setting-group"><h3>Ứng dụng</h3><button class="setting-row"><span class="setting-icon">ⓘ</span><span class="setting-copy"><strong>Thông tin ứng dụng</strong><small>Kho của tôi · Bản thử '+APP_VERSION+' · '+APP_PLATFORM+' · Cập nhật '+APP_RELEASE_DATE+'</small></span></button><button class="setting-row" data-setting="refresh"><span class="setting-icon">↻</span><span class="setting-copy"><strong>Kiểm tra bản cập nhật</strong><small>Kiểm tra phiên bản mới từ GitHub</small></span><span class="chevron">›</span></button></div>','settings',()=>{
       setNav('settings');
       setScreenLayout('settings');
       setPageTools('');
@@ -4591,7 +4591,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.6');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.7');
       const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
       notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
@@ -4603,11 +4603,11 @@
     const input=document.createElement('input');input.type='file';input.accept='.zip,application/zip';
     input.onchange=async()=>{
       const file=input.files?.[0];if(!file)return;
-      const confirmed=confirm('Nhập bản sao lưu ZIP vào Kho của tui?\n\nDữ liệu sẽ được gộp vào kho hiện tại. Bản ghi có cùng ID sẽ được cập nhật. Nếu nhập thất bại, giao dịch sẽ bị hủy và dữ liệu hiện tại được giữ nguyên. Bạn nên giữ file ZIP gốc.');
+      const confirmed=confirm('Nhập bản sao lưu ZIP vào Kho của tôi?\n\nDữ liệu sẽ được gộp vào kho hiện tại. Bản ghi có cùng ID sẽ được cập nhật. Nếu nhập thất bại, giao dịch sẽ bị hủy và dữ liệu hiện tại được giữ nguyên. Bạn nên giữ file ZIP gốc.');
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.6');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.7');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
@@ -5006,7 +5006,7 @@
   });
   init().catch(err=>{
     console.error(err);
-    main.innerHTML='<div class="empty-state"><strong>Không thể mở Kho của tui</strong><p>'+esc(err.message)+'</p></div>';
+    main.innerHTML='<div class="empty-state"><strong>Không thể mở Kho của tôi</strong><p>'+esc(err.message)+'</p></div>';
     void dismissBootSplash();
   });
 })();

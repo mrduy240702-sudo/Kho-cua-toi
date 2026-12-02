@@ -2,7 +2,7 @@ import {BlobReader,BlobWriter,ZipReader,ZipWriter} from 'https://cdn.jsdelivr.ne
 
 const STORE_NAMES=['vaults','groups','media','mediaBlobs','mediaOrder','settings','musicCollections','musicItems','musicAudio','musicArtwork'];
 const META_NAMES=['vaults','groups','media','mediaOrder','musicCollections','musicItems','settings'];
-const MAX_ENTRIES=5000,MAX_MANIFEST=5*1024*1024,MAX_PAYLOAD=1024*1024*1024,MAX_ONE=512*1024*1024;
+const MAX_ENTRIES=5000,MAX_MANIFEST=100*1024*1024,MAX_PAYLOAD=1024*1024*1024,MAX_ONE=512*1024*1024;
 
 const sha256=async blob=>{
  const bytes=await blob.arrayBuffer();
@@ -99,12 +99,25 @@ export async function importBackupZip(db,file,onProgress=()=>{}){
  try{
   const entries=await reader.getEntries();
   if(entries.length>MAX_ENTRIES)throw new Error('ZIP có quá nhiều entry.');
+  // Bỏ qua mục thư mục và rác của macOS; nếu cả ZIP bị nén trong một thư mục gốc, bỏ tiền tố đó.
+  const files=entries.filter(e=>!e.directory&&!e.filename.startsWith('__MACOSX/')&&!e.filename.endsWith('.DS_Store'));
+  const names=files.map(e=>e.filename);
+  let prefix='';
+  if(!names.includes('manifest.json')){
+    const nested=names.filter(n=>n.endsWith('/manifest.json')&&n.split('/').length===2);
+    if(nested.length===1){const p=nested[0].slice(0,-'manifest.json'.length);if(names.every(n=>n.startsWith(p)))prefix=p;}
+  }
   const map=new Map();
-  for(const entry of entries){if(!safePath(entry.filename)||map.has(entry.filename))throw new Error('Đường dẫn ZIP không hợp lệ hoặc bị trùng.');map.set(entry.filename,entry);}
+  for(const entry of files){
+    const name=prefix?entry.filename.slice(prefix.length):entry.filename;
+    if(!safePath(name)||map.has(name))throw new Error('Đường dẫn ZIP không hợp lệ hoặc bị trùng: '+entry.filename);
+    map.set(name,entry);
+  }
   const manifestEntry=map.get('manifest.json');
-  if(!manifestEntry||manifestEntry.uncompressedSize>MAX_MANIFEST)throw new Error('Thiếu manifest hoặc manifest quá lớn.');
+  if(!manifestEntry)throw new Error('Không thấy manifest.json trong ZIP. File này có thể không phải bản sao lưu của app. Các mục đầu: '+names.slice(0,5).join(', ')+'.');
+  if(manifestEntry.uncompressedSize>MAX_MANIFEST)throw new Error('manifest.json quá lớn ('+Math.round(manifestEntry.uncompressedSize/1048576)+' MB, giới hạn '+Math.round(MAX_MANIFEST/1048576)+' MB).');
   const manifest=JSON.parse(await (await manifestEntry.getData(new BlobWriter())).text());
-  if(manifest.format!=='kho-cua-tui-backup-zip'||manifest.formatVersion!==2)throw new Error('Chỉ hỗ trợ ZIP Kho của tui formatVersion 2.');
+  if(manifest.format!=='kho-cua-tui-backup-zip'||manifest.formatVersion!==2)throw new Error('Chỉ hỗ trợ ZIP Kho của tôi formatVersion 2.');
   if(!manifest.records||!Array.isArray(manifest.payloads))throw new Error('Manifest thiếu dữ liệu.');
   for(const key of META_NAMES)if(!Array.isArray(manifest.records[key])||manifest.counts?.[key]!==manifest.records[key].length)throw new Error('Metadata/count không hợp lệ: '+key);
   const payloadMap=new Map();let total=0;

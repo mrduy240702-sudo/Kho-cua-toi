@@ -1,6 +1,6 @@
 {
-  "name": "Kho mới",
-  "short_name": "Kho mới",
+  "name": "Kho của tôi",
+  "short_name": "Kho của tôi",
   "description": "Thư viện lưu trữ cá nhân",
   "start_url": "./",
   "scope": "./",
