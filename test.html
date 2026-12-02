@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Thử video</title>
+<style>
+html,body{margin:0;background:#000;color:#fff;font:14px -apple-system,sans-serif}
+#stage{position:fixed;inset:0 0 230px 0;background:#111;display:grid;place-items:center;overflow:hidden}
+#stage video{max-width:100%;max-height:100%}
+#panel{position:fixed;left:0;right:0;bottom:0;height:230px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#1b1b26;overflow:auto}
+label{display:block;margin:3px 0}
+button{font:inherit;padding:10px 14px;margin:4px 4px 4px 0;border-radius:10px;border:0;background:#6b5bd2;color:#fff}
+#log{font:12px/1.5 ui-monospace,monospace;color:#cfc8ff;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="panel">
+  <input id="files" type="file" accept="video/*" multiple>
+  <div>
+    <label><input type="radio" name="v" value="1" checked> 1. Thẻ mới mỗi video, có tiếng (như app hiện tại)</label>
+    <label><input type="radio" name="v" value="2"> 2. Một thẻ dùng chung, đổi nguồn, có tiếng</label>
+    <label><input type="radio" name="v" value="3"> 3. Thẻ mới + giữ luồng âm thanh luôn chạy</label>
+    <label><input type="radio" name="v" value="4"> 4. Thẻ dùng chung + giữ luồng âm thanh</label>
+    <label><input type="radio" name="v" value="5"> 5. Tắt tiếng (để so sánh)</label>
+  </div>
+  <button id="start">Bắt đầu</button><button id="next">Video kế ▶</button>
+  <div id="log"></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const stage=$('#stage'),logEl=$('#log');
+let files=[],index=-1,shared=null,keepAlive=null,results={};
+const variant=()=>$('input[name=v]:checked').value;
+function silentWav(){
+  const rate=8000,n=rate,buf=new ArrayBuffer(44+n*2),dv=new DataView(buf);
+  const w=(o,s)=>[...s].forEach((c,i)=>dv.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');dv.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);
+  dv.setUint16(22,1,true);dv.setUint32(24,rate,true);dv.setUint32(28,rate*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);
+  w(36,'data');dv.setUint32(40,n*2,true);
+  return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+}
+function ensureKeepAlive(on){
+  if(on){
+    if(!keepAlive){keepAlive=new Audio(silentWav());keepAlive.loop=true;keepAlive.volume=0.01;}
+    keepAlive.play().catch(()=>{});
+  }else if(keepAlive)keepAlive.pause();
+}
+function report(v,ms){
+  (results[v]=results[v]||[]).push(ms);
+  const names={1:'1 thẻ mới',2:'2 thẻ chung',3:'3 mới+giữ tiếng',4:'4 chung+giữ tiếng',5:'5 tắt tiếng'};
+  logEl.textContent=Object.keys(results).sort().map(k=>{
+    const a=results[k],avg=Math.round(a.reduce((x,y)=>x+y,0)/a.length);
+    return names[k]+': TB '+avg+'ms | '+a.slice(-6).map(Math.round).join(', ');
+  }).join('\n')+'\n(đo từ lúc gọi phát đến khi khung hình đầu hiện ra; càng nhỏ càng mượt)';
+}
+function measure(video,v){
+  const t0=performance.now();let done=false;
+  const fin=()=>{if(done)return;done=true;report(v,performance.now()-t0);};
+  if(video.requestVideoFrameCallback)video.requestVideoFrameCallback((now,meta)=>{if(meta.mediaTime>0.02)fin();else video.requestVideoFrameCallback(()=>fin());});
+  else video.addEventListener('timeupdate',function f(){if(video.currentTime>0.02){video.removeEventListener('timeupdate',f);fin();}});
+  setTimeout(fin,4000);
+}
+function play(){
+  if(!files.length)return;
+  index=(index+1)%files.length;
+  const v=variant();
+  const url=URL.createObjectURL(files[index]);
+  const useShared=v==='2'||v==='4';
+  ensureKeepAlive(v==='3'||v==='4');
+  let video;
+  if(useShared){
+    if(!shared){shared=document.createElement('video');shared.playsInline=true;shared.loop=true;shared.setAttribute('playsinline','');}
+    video=shared;
+    if(video.dataset.url)URL.revokeObjectURL(video.dataset.url);
+    video.dataset.url=url;
+    if(!video.isConnected)stage.replaceChildren(video);
+    video.src=url;
+  }else{
+    const old=stage.querySelector('video');
+    if(old){old.pause();old.removeAttribute('src');old.load();URL.revokeObjectURL(old.dataset.url||'');old.remove();}
+    video=document.createElement('video');video.playsInline=true;video.loop=true;video.setAttribute('playsinline','');
+    video.dataset.url=url;video.src=url;stage.replaceChildren(video);
+  }
+  video.muted=v==='5';
+  measure(video,v);
+  video.play().catch(e=>{logEl.textContent+='\nLỗi phát: '+e.name;});
+}
+$('#files').addEventListener('change',e=>{files=[...e.target.files];index=-1;results={};logEl.textContent='Đã chọn '+files.length+' video. Bấm "Bắt đầu".';});
+$('#start').addEventListener('click',()=>{index=-1;play();});
+$('#next').addEventListener('click',play);
+</script>
+</body>
+</html>
