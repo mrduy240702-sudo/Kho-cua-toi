@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.2';
+  const APP_VERSION = '1.0.3';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -3355,6 +3355,35 @@
         slide.el.style.transform=isVideo(current())?'translate3d(0,'+position+'px,0)':'translate3d('+position+'px,0,0)';
       }
     };
+    // Làm nóng đường hình/tiếng của video kề: phát tắt tiếng rất ngắn rồi dừng và về đầu,
+    // để lúc lướt tới chỉ còn bật tiếng và phát, không phải khởi động bộ giải mã từ đầu.
+    const warmVideoPipeline=async slide=>{
+      const video=slide?.media;
+      if(!video||video.tagName!=='VIDEO'||slide.dead||slide.warmed||slide.warming)return;
+      slide.warming=true;
+      try{
+        const waitReady=()=>new Promise(resolve=>{
+          if(video.readyState>=3)return resolve();
+          const done=()=>resolve();
+          video.addEventListener('canplay',done,{once:true});
+          setTimeout(done,2500);
+        });
+        await waitReady();
+        const cur=activeVideo();
+        if(state.closed||slide.dead||active()===slide||!cur||cur.paused||video.readyState<3)return;
+        video.muted=true;
+        await video.play();
+        await new Promise(resolve=>setTimeout(resolve,150));
+        if(active()!==slide){
+          video.pause();
+          try{video.currentTime=0;}catch{}
+          video.muted=false;
+        }
+        slide.warmed=true;
+      }catch(error){
+        try{if(active()!==slide){video.pause();video.muted=false;}}catch{}
+      }finally{slide.warming=false;}
+    };
     const preloadAdjacent=()=>{
       // Bắt đầu giải mã hai ảnh kề ngay khi viewer chuyển mục, không chờ ảnh hiện tại tải xong.
       // Nhờ vậy cú vuốt nhanh không đưa một slide chưa có khung hình vào màn hình.
@@ -3369,7 +3398,7 @@
           // để không tranh bộ giải mã với clip đang xem. Nhờ vậy lúc lướt tới, video đã có sẵn khung hình.
           const currentVideo=activeVideo();
           if(currentVideo&&(currentVideo.paused||currentVideo.readyState<3))continue;
-          load(neighborSlide).catch(error=>console.warn('Không preload được video kế tiếp:',error));
+          load(neighborSlide).then(()=>warmVideoPipeline(neighborSlide)).catch(error=>console.warn('Không preload được video kế tiếp:',error));
         }
       }
     };
@@ -4552,7 +4581,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.2');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.3');
       const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
       notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
@@ -4568,7 +4597,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.2');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.3');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
