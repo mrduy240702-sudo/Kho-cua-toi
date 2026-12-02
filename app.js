@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.1';
+  const APP_VERSION = '1.0.2';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -3340,7 +3340,15 @@
     };
     const refresh=(originIndex=state.index)=>{
       const needed=[state.items[state.index-1],current(),state.items[state.index+1]].filter(Boolean);
-      for(const id of [...state.slides.keys()])if(!needed.some(item=>item.id===id))drop(id);
+      // Dọn slide xa sau khi chuyển cảnh xong, không làm việc nặng đúng lúc thả tay.
+      if([...state.slides.keys()].some(id=>!needed.some(item=>item.id===id))){
+        clearTimeout(state.dropTimer);
+        state.dropTimer=setTimeout(()=>{
+          if(state.closed)return;
+          const keep=[state.items[state.index-1],current(),state.items[state.index+1]].filter(Boolean);
+          for(const id of [...state.slides.keys()])if(!keep.some(item=>item.id===id))drop(id);
+        },700);
+      }
       const made=needed.filter(item=>!state.slides.has(item.id)).map(create);
       for(const slide of made){
         const position=(state.items.indexOf(slide.item)-originIndex)*(span()+12);
@@ -3457,12 +3465,17 @@
           if(!state.closed&&active()!==previousSlide)releaseInactiveVideo(previousSlide);
         },duration+80);
       }
-      activate();
+      // Bắt đầu phát video sau vài khung hình để chuyển cảnh không bị chặn bởi việc khởi động bộ giải mã.
+      const target=next;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(state.closed||state.index!==target)return;
+        activate();
+      }));
     };
     state.close=()=>{
       if(state.closed)return;
       state.closed=true;
-      clearTimeout(state.settleTimer);clearTimeout(state.slideTimer);clearTimeout(state.tapTimer);clearTimeout(state.preloadTimer);
+      clearTimeout(state.settleTimer);clearTimeout(state.slideTimer);clearTimeout(state.tapTimer);clearTimeout(state.preloadTimer);clearTimeout(state.dropTimer);
       if(dragRenderFrame){cancelAnimationFrame(dragRenderFrame);dragRenderFrame=0;}
       // Pause audio immediately, but keep the visible media elements and their
       // source URLs alive until the exit animation has fully completed.
@@ -4539,7 +4552,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.1');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.2');
       const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
       notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
@@ -4555,7 +4568,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.1');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.2');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
