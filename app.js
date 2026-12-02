@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.3';
+  const APP_VERSION = '1.0.4';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -3091,6 +3091,36 @@
       if(!slide.audioFallback)slide.note.textContent='';
       slide.el.classList.add('ready');
     };
+    const unmuteAfterStart=(slide,video)=>{
+      let done=false;
+      const doUnmute=()=>{
+        if(done)return;done=true;
+        if(state.closed||slide.dead||active()!==slide||state.soundOff||slide.userPaused||slide.audioFallback)return;
+        video.muted=false;
+        soundButton.textContent='🔊';
+        setTimeout(()=>{
+          if(state.closed||slide.dead||active()!==slide||slide.userPaused||state.soundOff)return;
+          if(video.paused||video.muted){
+            // iOS không cho bật tiếng kiểu này: ghi nhớ và quay về cách phát cũ.
+            state.noMutedStart=true;
+            video.muted=false;
+            Promise.resolve(video.play()).catch(()=>{
+              video.muted=true;slide.audioFallback=true;
+              slide.note.textContent='Chạm vào video để bật tiếng';slide.note.classList.add('audio-hint');
+              soundButton.textContent='🔇';
+              video.play().catch(()=>{});
+            });
+          }
+        },350);
+      };
+      if(video.currentTime>0.06)return doUnmute();
+      if(typeof video.requestVideoFrameCallback==='function'){
+        try{video.requestVideoFrameCallback(()=>doUnmute());}catch{}
+      }
+      const onTime=()=>{if(video.currentTime>0.06){video.removeEventListener('timeupdate',onTime);doUnmute();}};
+      video.addEventListener('timeupdate',onTime);
+      setTimeout(doUnmute,700);
+    };
     const startVideo=slide=>{
       const video=slide?.media;
       if(!video||video.tagName!=='VIDEO'||slide.dead||video.ended||slide.userPaused||slide.audioBlocked)return;
@@ -3109,13 +3139,17 @@
       prepareIOSMediaAudioSession();
       resumeVideoAudioContext();
       setVideoOutputVolume(video,state.videoVolume);
-      video.muted=!!state.soundOff||!!slide.audioFallback;
+      // iOS: khởi động video ở chế độ tắt tiếng (nhanh, không khựng) rồi bật tiếng ngay khi hình đã chạy.
+      const wantSound=!state.soundOff&&!slide.audioFallback;
+      const mutedStart=wantSound&&isIOSWebKit()&&!state.noMutedStart;
+      video.muted=mutedStart?true:(!!state.soundOff||!!slide.audioFallback);
       soundButton.textContent=video.muted?'🔇':'🔊';
       slide.playInFlight=true;
       let attempt;
       try{attempt=video.play();}catch(error){slide.playInFlight=false;console.warn('Video play error:',error);return;}
       Promise.resolve(attempt).then(()=>{
         slide.playInFlight=false;
+        if(mutedStart)unmuteAfterStart(slide,video);
         if(active()===slide)soundButton.textContent=video.muted?'🔇':'🔊';
       }).catch(error=>{
         slide.playInFlight=false;
@@ -3398,7 +3432,7 @@
           // để không tranh bộ giải mã với clip đang xem. Nhờ vậy lúc lướt tới, video đã có sẵn khung hình.
           const currentVideo=activeVideo();
           if(currentVideo&&(currentVideo.paused||currentVideo.readyState<3))continue;
-          load(neighborSlide).then(()=>warmVideoPipeline(neighborSlide)).catch(error=>console.warn('Không preload được video kế tiếp:',error));
+          load(neighborSlide).catch(error=>console.warn('Không preload được video kế tiếp:',error));
         }
       }
     };
@@ -4581,7 +4615,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.3');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.4');
       const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
       notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
@@ -4597,7 +4631,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.3');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.4');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
