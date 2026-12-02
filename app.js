@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '1.0.1';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -3250,6 +3250,7 @@
           };
           video.onplaying=()=>{
             markFramePainted();
+            if(active()===slide)setTimeout(()=>{if(!state.closed&&active()===slide)preloadAdjacent();},400);
             if(active()===slide){playButton.textContent='Ⅱ';soundButton.textContent=video.muted?'🔇':'🔊';}
           };
           video.onplay=()=>{if(active()===slide)playButton.textContent='Ⅱ';};
@@ -3355,6 +3356,12 @@
         if(!neighborSlide||neighborSlide.media||neighborSlide.loading)continue;
         if(neighbor.type==='image'){
           load(neighborSlide).catch(error=>console.warn('Không preload được ảnh xem nhanh kế tiếp:',error));
+        }else if(neighbor.type==='video'){
+          // Chỉ nạp video kề (không phát) khi mục hiện tại là ảnh hoặc video hiện tại đã phát ổn định,
+          // để không tranh bộ giải mã với clip đang xem. Nhờ vậy lúc lướt tới, video đã có sẵn khung hình.
+          const currentVideo=activeVideo();
+          if(currentVideo&&(currentVideo.paused||currentVideo.readyState<3))continue;
+          load(neighborSlide).catch(error=>console.warn('Không preload được video kế tiếp:',error));
         }
       }
     };
@@ -4532,7 +4539,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.0');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.1');
       const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
       notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
@@ -4548,7 +4555,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.0');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.1');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
