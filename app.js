@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.4';
+  const APP_VERSION = '1.0.5';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -2942,6 +2942,27 @@
     };
     return {element:flight,run};
   }
+  // Giữ luồng âm thanh iOS luôn mở khi xem video: đo trên iPhone cho thấy thời gian bắt đầu phát
+  // video có tiếng giảm gần một nửa. Âm thanh im lặng, chỉ chạy trong lúc trình xem đang mở.
+  let viewerKeepAlive=null;
+  function silentWavUrl(){
+    const rate=8000,n=rate,buf=new ArrayBuffer(44+n*2),dv=new DataView(buf);
+    const w=(o,t)=>{for(let i=0;i<t.length;i++)dv.setUint8(o+i,t.charCodeAt(i));};
+    w(0,'RIFF');dv.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);
+    dv.setUint16(22,1,true);dv.setUint32(24,rate,true);dv.setUint32(28,rate*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);
+    w(36,'data');dv.setUint32(40,n*2,true);
+    return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+  }
+  function startViewerKeepAlive(){
+    if(!isIOSWebKit())return;
+    try{
+      if(!viewerKeepAlive){viewerKeepAlive=new Audio(silentWavUrl());viewerKeepAlive.loop=true;viewerKeepAlive.volume=0.01;viewerKeepAlive.setAttribute('playsinline','');}
+      const p=viewerKeepAlive.play();if(p&&p.catch)p.catch(()=>{});
+    }catch(error){console.info('Không bật được luồng âm thanh giữ nhịp:',error);}
+  }
+  function stopViewerKeepAlive(){
+    try{if(viewerKeepAlive)viewerKeepAlive.pause();}catch{}
+  }
   async function openViewer(items,index,previewElement=null){
     // Chạm liên tiếp hai lần không được mở chồng hai trình xem.
     if(viewerState)return;
@@ -2973,6 +2994,7 @@
     document.documentElement.classList.add('viewer-open');
     document.body.classList.add('viewer-open');
     document.body.append(root);
+    startViewerKeepAlive();
     const stage=$('#viewer-stage',root);
     const count=$('#viewer-count',root),title=$('#viewer-file-title',root);
     const videoControls=$('#viewer-video-controls',root);
@@ -3091,36 +3113,6 @@
       if(!slide.audioFallback)slide.note.textContent='';
       slide.el.classList.add('ready');
     };
-    const unmuteAfterStart=(slide,video)=>{
-      let done=false;
-      const doUnmute=()=>{
-        if(done)return;done=true;
-        if(state.closed||slide.dead||active()!==slide||state.soundOff||slide.userPaused||slide.audioFallback)return;
-        video.muted=false;
-        soundButton.textContent='🔊';
-        setTimeout(()=>{
-          if(state.closed||slide.dead||active()!==slide||slide.userPaused||state.soundOff)return;
-          if(video.paused||video.muted){
-            // iOS không cho bật tiếng kiểu này: ghi nhớ và quay về cách phát cũ.
-            state.noMutedStart=true;
-            video.muted=false;
-            Promise.resolve(video.play()).catch(()=>{
-              video.muted=true;slide.audioFallback=true;
-              slide.note.textContent='Chạm vào video để bật tiếng';slide.note.classList.add('audio-hint');
-              soundButton.textContent='🔇';
-              video.play().catch(()=>{});
-            });
-          }
-        },350);
-      };
-      if(video.currentTime>0.06)return doUnmute();
-      if(typeof video.requestVideoFrameCallback==='function'){
-        try{video.requestVideoFrameCallback(()=>doUnmute());}catch{}
-      }
-      const onTime=()=>{if(video.currentTime>0.06){video.removeEventListener('timeupdate',onTime);doUnmute();}};
-      video.addEventListener('timeupdate',onTime);
-      setTimeout(doUnmute,700);
-    };
     const startVideo=slide=>{
       const video=slide?.media;
       if(!video||video.tagName!=='VIDEO'||slide.dead||video.ended||slide.userPaused||slide.audioBlocked)return;
@@ -3139,17 +3131,13 @@
       prepareIOSMediaAudioSession();
       resumeVideoAudioContext();
       setVideoOutputVolume(video,state.videoVolume);
-      // iOS: khởi động video ở chế độ tắt tiếng (nhanh, không khựng) rồi bật tiếng ngay khi hình đã chạy.
-      const wantSound=!state.soundOff&&!slide.audioFallback;
-      const mutedStart=wantSound&&isIOSWebKit()&&!state.noMutedStart;
-      video.muted=mutedStart?true:(!!state.soundOff||!!slide.audioFallback);
+      video.muted=!!state.soundOff||!!slide.audioFallback;
       soundButton.textContent=video.muted?'🔇':'🔊';
       slide.playInFlight=true;
       let attempt;
       try{attempt=video.play();}catch(error){slide.playInFlight=false;console.warn('Video play error:',error);return;}
       Promise.resolve(attempt).then(()=>{
         slide.playInFlight=false;
-        if(mutedStart)unmuteAfterStart(slide,video);
         if(active()===slide)soundButton.textContent=video.muted?'🔇':'🔊';
       }).catch(error=>{
         slide.playInFlight=false;
@@ -3389,35 +3377,6 @@
         slide.el.style.transform=isVideo(current())?'translate3d(0,'+position+'px,0)':'translate3d('+position+'px,0,0)';
       }
     };
-    // Làm nóng đường hình/tiếng của video kề: phát tắt tiếng rất ngắn rồi dừng và về đầu,
-    // để lúc lướt tới chỉ còn bật tiếng và phát, không phải khởi động bộ giải mã từ đầu.
-    const warmVideoPipeline=async slide=>{
-      const video=slide?.media;
-      if(!video||video.tagName!=='VIDEO'||slide.dead||slide.warmed||slide.warming)return;
-      slide.warming=true;
-      try{
-        const waitReady=()=>new Promise(resolve=>{
-          if(video.readyState>=3)return resolve();
-          const done=()=>resolve();
-          video.addEventListener('canplay',done,{once:true});
-          setTimeout(done,2500);
-        });
-        await waitReady();
-        const cur=activeVideo();
-        if(state.closed||slide.dead||active()===slide||!cur||cur.paused||video.readyState<3)return;
-        video.muted=true;
-        await video.play();
-        await new Promise(resolve=>setTimeout(resolve,150));
-        if(active()!==slide){
-          video.pause();
-          try{video.currentTime=0;}catch{}
-          video.muted=false;
-        }
-        slide.warmed=true;
-      }catch(error){
-        try{if(active()!==slide){video.pause();video.muted=false;}}catch{}
-      }finally{slide.warming=false;}
-    };
     const preloadAdjacent=()=>{
       // Bắt đầu giải mã hai ảnh kề ngay khi viewer chuyển mục, không chờ ảnh hiện tại tải xong.
       // Nhờ vậy cú vuốt nhanh không đưa một slide chưa có khung hình vào màn hình.
@@ -3538,6 +3497,7 @@
     state.close=()=>{
       if(state.closed)return;
       state.closed=true;
+      stopViewerKeepAlive();
       clearTimeout(state.settleTimer);clearTimeout(state.slideTimer);clearTimeout(state.tapTimer);clearTimeout(state.preloadTimer);clearTimeout(state.dropTimer);
       if(dragRenderFrame){cancelAnimationFrame(dragRenderFrame);dragRenderFrame=0;}
       // Pause audio immediately, but keep the visible media elements and their
@@ -4615,7 +4575,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.4');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.5');
       const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
       notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
@@ -4631,7 +4591,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.4');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.5');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
