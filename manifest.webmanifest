@@ -1,0 +1,24 @@
+{
+  "name": "Kho mới",
+  "short_name": "Kho mới",
+  "description": "Thư viện lưu trữ cá nhân",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101018",
+  "theme_color": "#111119",
+  "icons": [
+    {
+      "src": "assets/app-icon.jpg",
+      "sizes": "180x180",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ],
+  "id": "./",
+  "categories": [
+    "productivity",
+    "utilities"
+  ]
+}
