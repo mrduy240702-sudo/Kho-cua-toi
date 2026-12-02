@@ -1,13 +1,18 @@
 import {BlobReader,BlobWriter,ZipReader,ZipWriter} from 'https://cdn.jsdelivr.net/npm/@zip.js/zip.js@2.7.57/+esm';
+import {sha256} from 'https://cdn.jsdelivr.net/npm/@noble/hashes@1.8.0/sha2.js';
 
 const STORE_NAMES=['vaults','groups','media','mediaBlobs','mediaOrder','settings','musicCollections','musicItems','musicAudio','musicArtwork'];
 const META_NAMES=['vaults','groups','media','mediaOrder','musicCollections','musicItems','settings'];
 const MAX_ENTRIES=5000,MAX_MANIFEST=5*1024*1024,MAX_PAYLOAD=1024*1024*1024,MAX_ONE=512*1024*1024;
 
-const sha256=async blob=>{
- const bytes=await blob.arrayBuffer();
- const digest=await crypto.subtle.digest('SHA-256',bytes);
- return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const sha256Blob=async blob=>{
+ const hash=sha256.create();
+ const chunkSize=4*1024*1024;
+ for(let offset=0;offset<blob.size;offset+=chunkSize){
+  const chunk=await blob.slice(offset,Math.min(offset+chunkSize,blob.size)).arrayBuffer();
+  hash.update(new Uint8Array(chunk));
+ }
+ return [...hash.digest()].map(x=>x.toString(16).padStart(2,'0')).join('');
 };
 const safe=s=>{
  const bytes=new TextEncoder().encode(String(s));let binary='';
@@ -45,7 +50,7 @@ export async function exportBackupZip(db,onProgress=()=>{}){
  const addPayload=async(path,blob,kind,recordId)=>{
   if(!(blob instanceof Blob))throw new Error('Payload không hợp lệ: '+path);
   if(blob.size>MAX_ONE)throw new Error('Tệp vượt giới hạn 512 MB: '+path);
-  const hash=await sha256(blob);
+  const hash=await sha256Blob(blob);
   files.push({path,blob});
   manifest.payloads.push({path,kind,recordId,size:blob.size,mime:blob.type||'application/octet-stream',sha256:hash});
   onProgress('Đã chuẩn bị '+manifest.payloads.length+' payload: '+path);
@@ -113,7 +118,7 @@ export async function importBackupZip(db,file,onProgress=()=>{}){
    if(!Number.isSafeInteger(p.size)||p.size<0||p.size>MAX_ONE||!/^[a-f0-9]{64}$/i.test(p.sha256||''))throw new Error('Thông tin payload không hợp lệ.');
    total+=p.size;if(total>MAX_PAYLOAD)throw new Error('Tổng payload vượt 1 GB.');
    const entry=map.get(p.path);if(!entry||entry.uncompressedSize!==p.size)throw new Error('Thiếu payload hoặc sai kích thước: '+p.path);
-   const blob=await entry.getData(new BlobWriter());if(blob.size!==p.size||await sha256(blob)!==p.sha256.toLowerCase())throw new Error('SHA-256 không khớp: '+p.path);
+   const blob=await entry.getData(new BlobWriter());if(blob.size!==p.size||await sha256Blob(blob)!==p.sha256.toLowerCase())throw new Error('SHA-256 không khớp: '+p.path);
    payloadMap.set(p.path,{...p,blob});onProgress('Đã xác minh '+(i+1)+'/'+manifest.payloads.length+' payload');
   }
   for(const key of META_NAMES){
