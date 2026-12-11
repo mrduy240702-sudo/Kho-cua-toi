@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.7';
+  const APP_VERSION = '1.0.8';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -1113,10 +1113,12 @@
   }
   function releaseGridUrls(){for(const url of mediaUrls.values())URL.revokeObjectURL(url);mediaUrls.clear();for(const url of thumbnailUrls.values())URL.revokeObjectURL(url);thumbnailUrls.clear();}
   let sharedVideoAudioContext=null;
+  // iOS: mặc định KHÔNG dùng Web Audio (giữ đường phát native, mượt nhất). Chỉ bật khi người dùng chỉnh âm lượng dưới 100%.
+  let iosWebAudioEnabled=false;
   let nativeVideoVolumeSupported;
   const videoAudioGraphs=new WeakMap();
   function getVideoAudioContext(){
-    if(isIOSWebKit())return null;
+    if(isIOSWebKit()&&!iosWebAudioEnabled)return null;
     const AudioContextClass=window.AudioContext||window.webkitAudioContext;
     if(!AudioContextClass)return null;
     if(sharedVideoAudioContext?.state==='closed')sharedVideoAudioContext=null;
@@ -1176,6 +1178,8 @@
     }
     const context=getVideoAudioContext();
     if(!context)return null;
+    // iOS: nối video vào AudioContext đang tạm dừng sẽ làm mất tiếng, nên chỉ nối khi context đang chạy.
+    if(isIOSWebKit()&&context.state!=='running')return null;
     try{
       const source=context.createMediaElementSource(video);
       const gain=context.createGain();
@@ -1193,6 +1197,10 @@
   function setVideoOutputVolume(video,value){
     if(!video)return false;
     const volume=Math.min(1,Math.max(0,Number(value)||0));
+    if(isIOSWebKit()){
+      if(volume>=0.999&&!videoAudioGraphs.has(video))return true;
+      if(volume<0.999)iosWebAudioEnabled=true;
+    }
     if(supportsNativeVideoVolume(video)){
       try{video.volume=volume;return true;}catch{}
     }
@@ -2990,7 +2998,7 @@
     root.id='active-viewer';
     root.style.opacity='0';
     root.style.backgroundColor='#050508';
-    root.innerHTML='<div class="viewer-ui viewer-top"><button class="viewer-control" data-viewer="close">×</button><span class="viewer-title" id="viewer-count"></span><button class="viewer-control" data-viewer="menu">⋯</button></div><div class="viewer-stage" id="viewer-stage"></div><div class="viewer-ui viewer-bottom"><div class="viewer-file-title" id="viewer-file-title"></div><div class="viewer-video-controls" id="viewer-video-controls"><div class="viewer-playback-row"><button class="viewer-control" data-viewer="play">Ⅱ</button><button class="viewer-control" data-viewer="mute">🔊</button><span id="viewer-clock">0:00</span><input class="viewer-progress" id="video-progress" type="range" min="0" max="1000" value="0" aria-label="Tiến trình video"></div></div><div class="viewer-actions"><button type="button" data-viewer="favorite" aria-label="Yêu thích" title="Yêu thích"><svg class="viewer-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button><button type="button" data-viewer="share" aria-label="Chia sẻ" title="Chia sẻ"><svg class="viewer-action-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="19" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m8.7 10.7 6.6-4.2M8.7 13.3l6.6 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><button type="button" data-viewer="download" aria-label="Lưu xuống" title="Lưu xuống"><svg class="viewer-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-viewer="delete" aria-label="Chuyển vào thùng rác" title="Chuyển vào thùng rác"><svg class="viewer-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 3h4M8 7l.8 13h6.4L16 7M10 10v7M14 10v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>';
+    root.innerHTML='<div class="viewer-ui viewer-top"><button class="viewer-control" data-viewer="close">×</button><span class="viewer-title" id="viewer-count"></span><button class="viewer-control" data-viewer="menu">⋯</button></div><div class="viewer-stage" id="viewer-stage"></div><div class="viewer-ui viewer-bottom"><div class="viewer-file-title" id="viewer-file-title"></div><div class="viewer-video-controls" id="viewer-video-controls"><div class="viewer-playback-row"><button class="viewer-control" data-viewer="play">Ⅱ</button><button class="viewer-control" data-viewer="mute">🔊</button><span id="viewer-clock">0:00</span><input class="viewer-progress" id="video-progress" type="range" min="0" max="1000" value="0" aria-label="Tiến trình video"></div><div class="viewer-volume-row"><span class="viewer-volume-icon">🔉</span><input class="viewer-volume" id="video-volume" type="range" min="0" max="100" step="1" value="100" aria-label="Âm lượng video"><span class="viewer-volume-value" id="viewer-volume-value">100%</span></div></div><div class="viewer-actions"><button type="button" data-viewer="favorite" aria-label="Yêu thích" title="Yêu thích"><svg class="viewer-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button><button type="button" data-viewer="share" aria-label="Chia sẻ" title="Chia sẻ"><svg class="viewer-action-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="19" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m8.7 10.7 6.6-4.2M8.7 13.3l6.6 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><button type="button" data-viewer="download" aria-label="Lưu xuống" title="Lưu xuống"><svg class="viewer-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v3h16v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-viewer="delete" aria-label="Chuyển vào thùng rác" title="Chuyển vào thùng rác"><svg class="viewer-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 3h4M8 7l.8 13h6.4L16 7M10 10v7M14 10v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>';
     document.documentElement.classList.add('viewer-open');
     document.body.classList.add('viewer-open');
     document.body.append(root);
@@ -3000,6 +3008,7 @@
     const videoControls=$('#viewer-video-controls',root);
     const progress=$('#video-progress',root),clockLabel=$('#viewer-clock',root);
     const playButton=$('[data-viewer="play"]',root),soundButton=$('[data-viewer="mute"]',root);
+    const volumeInput=$('#video-volume',root),volumeValue=$('#viewer-volume-value',root);
     const current=()=>state.items[state.index];
     const isVideo=item=>item?.type==='video';
     const active=()=>state.slides.get(current()?.id);
@@ -3018,6 +3027,8 @@
       root.classList.toggle('is-video',video);
       playButton.textContent=media&&!media.paused?'Ⅱ':'▶';
       soundButton.textContent=media?.muted?'🔇':'🔊';
+      volumeInput.value=String(Math.round(state.videoVolume*100));
+      volumeValue.textContent=Math.round(state.videoVolume*100)+'%';
       const fav=$('[data-viewer="favorite"]',root);
       if(fav){
         fav.classList.toggle('is-active',!!item?.favorite);
@@ -3871,6 +3882,39 @@
       gesture=null;
     });
     progress.addEventListener('input',()=>{const video=activeVideo();if(video?.duration)video.currentTime=progress.value/1000*video.duration;});
+    // Thanh âm lượng. Trên iPhone, iOS không cho đặt âm lượng video trực tiếp nên dùng Web Audio,
+    // nhưng chỉ khi người dùng kéo xuống dưới 100%; ở 100% video chạy đường native như cũ.
+    const applyVolumeLabel=()=>{volumeValue.textContent=Math.round(state.videoVolume*100)+'%';};
+    const unlockVolumeControl=()=>{
+      if(isIOSWebKit()){iosWebAudioEnabled=true;}
+      return resumeVideoAudioContext();
+    };
+    const applyVideoVolume=()=>{
+      const video=activeVideo();
+      if(video)setVideoOutputVolume(video,state.videoVolume);
+    };
+    volumeInput.addEventListener('pointerdown',()=>{if(isIOSWebKit()&&Number(volumeInput.value)<100)unlockVolumeControl();},{passive:true});
+    volumeInput.addEventListener('input',()=>{
+      state.videoVolume=Math.min(1,Math.max(0,Number(volumeInput.value)/100));
+      const item=current();
+      if(item?.type==='video')item.playbackVolume=state.videoVolume;
+      applyVideoVolume();
+      applyVolumeLabel();
+    });
+    volumeInput.addEventListener('change',async()=>{
+      // Kết thúc chạm: lúc này iOS cho phép bật AudioContext, rồi áp dụng âm lượng.
+      if(isIOSWebKit()&&state.videoVolume<0.999){
+        iosWebAudioEnabled=true;
+        try{await resumeVideoAudioContext();}catch{}
+      }
+      applyVideoVolume();
+      applyVolumeLabel();
+      const item=current();
+      if(item?.type==='video'){
+        try{await updateMediaMetadata(item);}
+        catch(error){console.warn('Không lưu được âm lượng riêng của video:',error);}
+      }
+    });
     playButton.addEventListener('click',event=>{
       event.stopPropagation();
       const slide=active(),video=activeVideo();
@@ -4591,7 +4635,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.7');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.8');
       const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
       notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
@@ -4607,7 +4651,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.7');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.8');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
