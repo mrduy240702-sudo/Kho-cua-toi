@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.8';
+  const APP_VERSION = '1.0.9';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -3514,7 +3514,11 @@
           if(!state.closed&&active()!==previousSlide)releaseInactiveVideo(previousSlide);
         },duration+80);
       }
-      // Bắt đầu phát video sau vài khung hình để chuyển cảnh không bị chặn bởi việc khởi động bộ giải mã.
+      // iOS chỉ cho phát CÓ TIẾNG khi play() chạy ngay trong thao tác chạm. Nếu video kề đã nạp sẵn,
+      // gọi play() tại đây (vẫn trong sự kiện nhả tay) để không bị Safari tự tắt tiếng.
+      const gestureSlide=state.slides.get(state.items[next]?.id);
+      if(gestureSlide?.media?.tagName==='VIDEO'&&!gestureSlide.restartOnActivate&&gestureSlide.media.readyState>=3)startVideo(gestureSlide);
+      // Phần còn lại của việc kích hoạt dời sau vài khung hình để chuyển cảnh không bị chặn.
       const target=next;
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(state.closed||state.index!==target)return;
@@ -4635,7 +4639,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.8');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.9');
       const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
       notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
@@ -4651,7 +4655,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.8');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.9');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
