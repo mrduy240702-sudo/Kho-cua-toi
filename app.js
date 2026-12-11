@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.10';
+  const APP_VERSION = '1.0.8';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -2971,38 +2971,6 @@
   function stopViewerKeepAlive(){
     try{if(viewerKeepAlive)viewerKeepAlive.pause();}catch{}
   }
-  // iOS Safari chỉ cho phát CÓ TIẾNG với thẻ <video> đã từng được "mở khóa" bằng một thao tác chạm thật.
-  // Thẻ tạo mới lúc nạp video không đi qua thao tác chạm nên bị tắt tiếng. Vì vậy tạo sẵn một bộ thẻ trong
-  // thao tác chạm (play+pause để mở khóa) rồi tái sử dụng chúng cho các video, thay vì tạo thẻ mới.
-  const viewerVideoPool=[];
-  function primeVideoElementForSound(video){
-    try{
-      video.muted=false;
-      const p=video.play();
-      video.pause();
-      if(p&&typeof p.catch==='function')p.catch(()=>{});
-    }catch{}
-  }
-  function topUpViewerVideoPool(){
-    if(!isIOSWebKit())return;
-    while(viewerVideoPool.length<4){
-      const video=document.createElement('video');
-      video.playsInline=true;
-      video.setAttribute('playsinline','');
-      primeVideoElementForSound(video);
-      viewerVideoPool.push(video);
-    }
-  }
-  function acquireViewerVideo(){
-    return viewerVideoPool.pop()||document.createElement('video');
-  }
-  function recycleViewerVideo(video){
-    if(!video||!isIOSWebKit()||viewerVideoPool.length>=6)return;
-    for(const name of ['onloadeddata','oncanplay','onplaying','onplay','onpause','onvolumechange','onerror','ontimeupdate','onended','onwaiting','onstalled','onloadedmetadata','onseeked'])video[name]=null;
-    video._loopWatch=false;video._loopJumped=false;
-    video.className='';
-    viewerVideoPool.push(video);
-  }
   async function openViewer(items,index,previewElement=null){
     // Chạm liên tiếp hai lần không được mở chồng hai trình xem.
     if(viewerState)return;
@@ -3035,14 +3003,12 @@
     document.body.classList.add('viewer-open');
     document.body.append(root);
     startViewerKeepAlive();
-    topUpViewerVideoPool();
     const stage=$('#viewer-stage',root);
     const count=$('#viewer-count',root),title=$('#viewer-file-title',root);
     const videoControls=$('#viewer-video-controls',root);
     const progress=$('#video-progress',root),clockLabel=$('#viewer-clock',root);
     const playButton=$('[data-viewer="play"]',root),soundButton=$('[data-viewer="mute"]',root);
     const volumeInput=$('#video-volume',root),volumeValue=$('#viewer-volume-value',root);
-    for(const type of ['pointerup','touchend','click'])root.addEventListener(type,topUpViewerVideoPool,true);
     const current=()=>state.items[state.index];
     const isVideo=item=>item?.type==='video';
     const active=()=>state.slides.get(current()?.id);
@@ -3111,11 +3077,9 @@
         }catch(error){console.warn('Không thể giữ khung hình video:',error);}
       }
       try{video.pause();video.removeAttribute('src');video.load();}catch{}
-      const hadAudioGraph=videoAudioGraphs.has(video);
       disconnectVideoAudioGraph(video);
       video.remove();
       slide.media=null;
-      if(!hadAudioGraph)recycleViewerVideo(video);
       slide.loading=null;
       slide.readyPromise=null;
       slide.metadataOnly=false;
@@ -3160,12 +3124,12 @@
       if(!slide.audioFallback)slide.note.textContent='';
       slide.el.classList.add('ready');
     };
-    const startVideo=(slide,fromGesture=false)=>{
+    const startVideo=slide=>{
       const video=slide?.media;
       if(!video||video.tagName!=='VIDEO'||slide.dead||video.ended||slide.userPaused||slide.audioBlocked)return;
       if(!video.paused||slide.playInFlight)return;
       // Avoid starting on the first decoded frame while the decoder still stalls to buffer.
-      if(video.readyState<3&&!fromGesture){
+      if(video.readyState<3){
         if(!slide.waitingForCanPlay){
           slide.waitingForCanPlay=true;
           video.addEventListener('canplay',()=>{
@@ -3285,7 +3249,7 @@
         if(!(item.blob instanceof Blob)){slide.note.textContent='Không tìm thấy tệp gốc.';return slide;}
         slide.url=URL.createObjectURL(item.blob);
         if(isVideo(item)){
-          const video=acquireViewerVideo();
+          const video=document.createElement('video');
           video.className='viewer-media';
           video.preload=metadataOnly?'metadata':'auto';
           slide.metadataOnly=metadataOnly;
@@ -3325,7 +3289,7 @@
             if(!video._loopWatch&&typeof video.requestVideoFrameCallback==='function'){
               video._loopWatch=true;
               const watchLoop=(now,meta)=>{
-                if(state.closed||slide.dead||slide.media!==video)return;
+                if(state.closed||slide.dead)return;
                 const duration=video.duration;
                 if(active()===slide&&!video.paused&&Number.isFinite(duration)&&duration>1&&duration-meta.mediaTime<0.12&&!video._loopJumped){
                   video._loopJumped=true;
@@ -3550,11 +3514,7 @@
           if(!state.closed&&active()!==previousSlide)releaseInactiveVideo(previousSlide);
         },duration+80);
       }
-      // iOS chỉ cho phát CÓ TIẾNG khi play() chạy ngay trong thao tác chạm. Nếu video kề đã nạp sẵn,
-      // gọi play() tại đây (vẫn trong sự kiện nhả tay) để không bị Safari tự tắt tiếng.
-      const gestureSlide=state.slides.get(state.items[next]?.id);
-      if(gestureSlide?.media?.tagName==='VIDEO'&&!gestureSlide.restartOnActivate)startVideo(gestureSlide,true);
-      // Phần còn lại của việc kích hoạt dời sau vài khung hình để chuyển cảnh không bị chặn.
+      // Bắt đầu phát video sau vài khung hình để chuyển cảnh không bị chặn bởi việc khởi động bộ giải mã.
       const target=next;
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(state.closed||state.index!==target)return;
@@ -4675,7 +4635,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.10');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.8');
       const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
       notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
@@ -4691,7 +4651,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.10');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.8');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
