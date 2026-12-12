@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.11';
+  const APP_VERSION = '1.0.13';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -2590,11 +2590,11 @@
     const content=$('#media-content');
     const container=content?.querySelector(grid?'.media-grid':'.media-list');
     if(!container){
-      currentDisplayItems=sorted;primeFileKinds(sorted);
+      currentDisplayItems=sorted;
       await renderGroup();
       return;
     }
-    currentDisplayItems=sorted;primeFileKinds(sorted);
+    currentDisplayItems=sorted;
     const layoutBefore=captureLayout(container);
     const nodes=new Map([...container.children].map(node=>[node.dataset.sortId,node]));
     const template=document.createElement('template');
@@ -2628,7 +2628,7 @@
     const sort=currentGroup.sorting?'manual':(currentGroup.sortMode||'newest');
     const view=currentGroup.viewMode||((currentGroup.type==='image'||currentGroup.type==='video')?'grid':'list');
     const sorted=[...items].sort((a,b)=>sort==='oldest'?a.createdAt-b.createdAt:sort==='name-az'?a.name.localeCompare(b.name,'vi'):sort==='name-za'?b.name.localeCompare(a.name,'vi'):sort==='manual'?((a.manualOrder??a.order??a.createdAt)-(b.manualOrder??b.order??b.createdAt)):b.createdAt-a.createdAt);
-    currentDisplayItems=sorted;primeFileKinds(sorted);
+    currentDisplayItems=sorted;
     const scope='media:'+groupId;
     const selecting=selectionActive(scope)&&!currentGroup.sorting;
     const right='<button class="icon-button" data-action="group-menu" aria-label="Tùy chọn">⋯</button>';
@@ -3027,7 +3027,7 @@
       root.classList.toggle('is-video',video);
       playButton.textContent=media&&!media.paused?'Ⅱ':'▶';
       soundButton.textContent=media?.muted?'🔇':'🔊';
-      primeFileKinds([current(),state.items[state.index+1],state.items[state.index-1]]);
+      primeFileKinds([current()]);
       volumeInput.value=String(Math.round(state.videoVolume*100));
       volumeValue.textContent=Math.round(state.videoVolume*100)+'%';
       const fav=$('[data-viewer="favorite"]',root);
@@ -4066,7 +4066,7 @@
   }
   // Đọc trước vài byte đầu của tệp (nhẹ) để lúc bấm Lưu/Chia sẻ không phải chờ; share() phải chạy ngay trong thao tác chạm.
   function primeFileKinds(items){
-    const list=(items||[]).filter(item=>item?.blob instanceof Blob&&!fileKindCache.has(item.blob)).slice(0,400);
+    const list=(items||[]).filter(item=>item?.blob instanceof Blob&&!fileKindCache.has(item.blob)).slice(0,20);
     if(!list.length)return;
     (async()=>{
       for(let i=0;i<list.length;i++){
@@ -4701,39 +4701,60 @@
     for(const item of musicItems){const [audio,art]=await Promise.all([get('musicAudio',item.id),get('musicArtwork',item.id)]);pack.musicItems.push({...item,audioData:audio?.blob?await fileToDataURL(audio.blob):null,artworkData:art?.blob?await fileToDataURL(art.blob):null});}
     const blob=new Blob([JSON.stringify(pack)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='kho-cua-tui-backup-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notify(skipped?'Đã tạo bản sao lưu. Bỏ qua '+skipped+' tệp thiếu dữ liệu gốc.':'Đã tạo bản sao lưu gồm cả Music.');
   }
-  function showBackupReadyOverlay(archive,filename){
-    const mb=(archive.size/1048576).toFixed(1);
+  function showBackupPartsOverlay(total,buildPart){
     const overlay=document.createElement('div');overlay.className='backup-ready-overlay';
-    overlay.style.cssText='position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.6);';
+    overlay.style.cssText='position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.65);';
     const box=document.createElement('div');
-    box.style.cssText='width:100%;max-width:360px;background:#1c1c1e;color:#fff;border-radius:18px;padding:20px;text-align:center;font-family:inherit;';
-    box.innerHTML='<div style="font-size:18px;font-weight:700;margin-bottom:8px">Bản sao lưu đã sẵn sàng</div><div style="opacity:.8;font-size:14px;margin-bottom:16px">'+mb+' MB. Bấm nút dưới, rồi chọn <b>Lưu vào Tệp</b> để lưu file ZIP.</div>';
-    const saveBtn=document.createElement('button');saveBtn.type='button';saveBtn.textContent='Lưu / Chia sẻ ZIP';
-    saveBtn.style.cssText='display:block;width:100%;padding:14px;border:0;border-radius:12px;background:#0a84ff;color:#fff;font-size:16px;font-weight:600;margin-bottom:10px;';
+    box.style.cssText='width:100%;max-width:380px;max-height:85vh;overflow:auto;background:#1c1c1e;color:#fff;border-radius:18px;padding:18px;font-family:inherit;';
+    box.innerHTML='<div style="font-size:18px;font-weight:700;margin-bottom:6px;text-align:center">Sao lưu ZIP ('+total+' phần)</div><div style="opacity:.8;font-size:13px;margin-bottom:14px;text-align:center">Với mỗi phần: bấm <b>Tạo</b>, chờ xong rồi bấm <b>Lưu</b> và chọn <b>Lưu vào Tệp</b>. Làm lần lượt từng phần để iPhone không bị quá tải. Khi khôi phục, nhập từng file một.</div>';
+    const rows=[];
+    for(let i=0;i<total;i++){
+      const btn=document.createElement('button');btn.type='button';
+      btn.style.cssText='display:block;width:100%;padding:13px;border:0;border-radius:12px;background:#0a84ff;color:#fff;font-size:15px;font-weight:600;margin-bottom:8px;';
+      btn.textContent='Tạo phần '+(i+1)+'/'+total;
+      let file=null,busy=false;
+      btn.onclick=()=>{
+        if(file){
+          // share() phải được gọi đồng bộ ngay trong lần chạm này.
+          try{
+            if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+              navigator.share({files:[file],title:file.name}).then(()=>{btn.textContent='Đã lưu phần '+(i+1)+' ✓ (bấm để lưu lại)';btn.style.background='#30d158';}).catch(error=>{if(error?.name!=='AbortError')notify('Không mở được bảng chia sẻ: '+(error?.message||error));});
+            }else notify('Thiết bị không hỗ trợ chia sẻ tệp ZIP.');
+          }catch(error){notify('Không mở được bảng chia sẻ: '+(error?.message||error));}
+          return;
+        }
+        if(busy)return;busy=true;
+        rows.forEach(r=>{if(r.btn!==btn&&r.release)r.release();});
+        btn.textContent='Đang tạo phần '+(i+1)+'…';btn.style.background='#636366';
+        buildPart(i).then(result=>{
+          file=new File([result.archive],result.filename,{type:'application/zip'});
+          row.release=()=>{if(file&&!btn.textContent.includes('✓')){file=null;btn.textContent='Tạo lại phần '+(i+1)+'/'+total;btn.style.background='#0a84ff';}busy=false;};
+          btn.textContent='Lưu phần '+(i+1)+'/'+total+' ('+(file.size/1048576).toFixed(1)+' MB)';btn.style.background='#ff9f0a';busy=false;
+        }).catch(error=>{console.error(error);notify(error?.message||'Không tạo được phần '+(i+1));btn.textContent='Thử lại phần '+(i+1)+'/'+total;btn.style.background='#ff453a';busy=false;});
+      };
+      const row={btn};rows.push(row);box.append(btn);
+    }
     const closeBtn=document.createElement('button');closeBtn.type='button';closeBtn.textContent='Đóng';
-    closeBtn.style.cssText='display:block;width:100%;padding:12px;border:0;border-radius:12px;background:#3a3a3c;color:#fff;font-size:15px;';
-    const file=new File([archive],filename,{type:'application/zip'});
-    // Phải gọi share() ngay trong thao tác chạm (đồng bộ) thì iOS mới cho phép.
-    saveBtn.onclick=()=>{
-      try{
-        if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
-          navigator.share({files:[file],title:filename}).catch(error=>{if(error?.name!=='AbortError')notify('Không mở được bảng chia sẻ: '+(error?.message||error));});
-        }else notify('Thiết bị không hỗ trợ chia sẻ tệp ZIP.');
-      }catch(error){notify('Không mở được bảng chia sẻ: '+(error?.message||error));}
-    };
+    closeBtn.style.cssText='display:block;width:100%;padding:12px;border:0;border-radius:12px;background:#3a3a3c;color:#fff;font-size:15px;margin-top:4px;';
     closeBtn.onclick=()=>overlay.remove();
-    box.append(saveBtn,closeBtn);overlay.append(box);document.body.append(overlay);
+    box.append(closeBtn);overlay.append(box);document.body.append(overlay);
   }
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.11');
-      const ios=isIOSDevice();
-      const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message),ios?{deliver:'return'}:{});
-      if(ios&&result.archive){
-        showBackupReadyOverlay(result.archive,result.filename);
-        notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload. Bấm "Lưu / Chia sẻ ZIP" để lưu.');
-      }else notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
+      const mod=await import('./backup-zip.js?v=1.0.13');
+      if(isIOSDevice()){
+        const parts=await mod.planBackupParts(db,60*1024*1024);
+        const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+        showBackupPartsOverlay(parts.length,async index=>{
+          const filename='kho-cua-tui-backup-'+stamp+'-phan-'+(index+1)+'-tren-'+parts.length+'.zip';
+          return mod.exportBackupZip(db,message=>console.info('[ZIP backup]',message),{deliver:'return',subset:parts[index],filename});
+        });
+        notify('Sao lưu chia '+parts.length+' phần. Làm lần lượt từng phần.');
+        return;
+      }
+      const result=await mod.exportBackupZip(db,message=>console.info('[ZIP backup]',message));
+      notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
       console.error('ZIP backup export failed:',error);
       notify(error.message||'Không thể tạo bản sao lưu ZIP.');
@@ -4747,7 +4768,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.11');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.13');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();

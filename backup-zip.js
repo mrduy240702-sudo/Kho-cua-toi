@@ -40,6 +40,10 @@ export async function exportBackupZip(db,onProgress=()=>{},options={}){
  records.settings=settings.filter(x=>x?.key==='main'||x?.key==='music-home');
  const excluded=settings.filter(x=>!['main','music-home'].includes(x?.key)).map(x=>'settings.'+String(x?.key||'unknown'));
  const manifest={format:'kho-cua-tui-backup-zip',formatVersion:2,exporterVersion:'app-zip-1.0',appVersion:'0.2.75',createdAt:new Date().toISOString(),counts:{},records,payloads:[],excluded:['settings.security','settings.music-player','mediaThumbnails (regenerable cache)',...excluded]};
+ if(options.subset){
+  records.media=records.media.filter(x=>options.subset.mediaIds.has(x.id));
+  records.musicItems=records.musicItems.filter(x=>options.subset.musicIds.has(x.id));
+ }
  for(const [k,v] of Object.entries(records))manifest.counts[k]=v.length;
  const files=[];
  const addPayload=async(path,blob,kind,recordId)=>{
@@ -87,7 +91,7 @@ export async function exportBackupZip(db,onProgress=()=>{},options={}){
  for(const file of files)await zipWriter.add(file.path,new BlobReader(file.blob),file.path.startsWith('payload/')?{level:0}:undefined);
  await zipWriter.add('manifest.json',new BlobReader(jsonBlob(manifest)));
  const archive=await zipWriter.close();
- const filename='kho-cua-tui-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.zip';
+ const filename=options.filename||('kho-cua-tui-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.zip');
  const summary={payloads:manifest.payloads.length,bytes:archive.size,counts:manifest.counts};
  if(options.deliver==='return')return {...summary,archive,filename};
  const url=URL.createObjectURL(archive),a=document.createElement('a');
@@ -172,4 +176,21 @@ export async function importBackupZip(db,file,onProgress=()=>{}){
   await done;
   return {counts:Object.fromEntries(META_NAMES.map(k=>[k,restored[k].length])),payloads:payloadMap.size};
  }finally{await reader.close();}
+}
+
+
+// Chia bản sao lưu thành nhiều ZIP nhỏ (mỗi phần là một bản sao lưu đầy đủ hợp lệ, nhập lần lượt từng phần).
+// Cách này giữ bộ nhớ thấp để iPhone không bị sập khi sao lưu kho lớn.
+export async function planBackupParts(db,maxBytes=60*1024*1024){
+ const media=await readAll(db,'media'),music=await readAll(db,'musicItems');
+ const items=[...media.map(x=>({kind:'media',id:x.id,size:Number(x.size)||0})),...music.filter(x=>x.kind==='audio').map(x=>({kind:'music',id:x.id,size:Number(x.size)||0}))];
+ const parts=[];let cur=null;
+ for(const it of items){
+  if(!cur||(cur.bytes>0&&cur.bytes+it.size>maxBytes)){cur={mediaIds:new Set(),musicIds:new Set(),bytes:0};parts.push(cur);}
+  (it.kind==='media'?cur.mediaIds:cur.musicIds).add(it.id);cur.bytes+=it.size;
+ }
+ // Nhạc không phải audio (nếu có) và dữ liệu còn lại đi cùng phần cuối.
+ for(const m of music)if(m.kind!=='audio'){if(!parts.length)parts.push({mediaIds:new Set(),musicIds:new Set(),bytes:0});parts[parts.length-1].musicIds.add(m.id);}
+ if(!parts.length)parts.push({mediaIds:new Set(),musicIds:new Set(),bytes:0});
+ return parts;
 }
