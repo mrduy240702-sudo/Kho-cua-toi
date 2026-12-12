@@ -32,7 +32,7 @@ const blobDataUrl=blob=>new Promise((resolve,reject)=>{
 });
 const jsonBlob=value=>new Blob([JSON.stringify(value)],{type:'application/json'});
 
-export async function exportBackupZip(db,onProgress=()=>{}){
+export async function exportBackupZip(db,onProgress=()=>{},options={}){
  for(const name of STORE_NAMES)if(!db.objectStoreNames.contains(name))throw new Error('Thiếu kho dữ liệu '+name+'. Dừng sao lưu để tránh thiếu dữ liệu.');
  const records={};
  for(const name of ['vaults','groups','media','mediaOrder','musicCollections','musicItems'])records[name]=await readAll(db,name);
@@ -84,13 +84,16 @@ export async function exportBackupZip(db,onProgress=()=>{}){
   await addPayload('metadata/'+name+'.json',blob,'metadata',name);
  }
  const zipWriter=new ZipWriter(new BlobWriter('application/zip'));
- for(const file of files)await zipWriter.add(file.path,new BlobReader(file.blob));
+ for(const file of files)await zipWriter.add(file.path,new BlobReader(file.blob),file.path.startsWith('payload/')?{level:0}:undefined);
  await zipWriter.add('manifest.json',new BlobReader(jsonBlob(manifest)));
  const archive=await zipWriter.close();
+ const filename='kho-cua-tui-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.zip';
+ const summary={payloads:manifest.payloads.length,bytes:archive.size,counts:manifest.counts};
+ if(options.deliver==='return')return {...summary,archive,filename};
  const url=URL.createObjectURL(archive),a=document.createElement('a');
- a.href=url;a.download='kho-cua-tui-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.zip';
+ a.href=url;a.download=filename;
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
- return {payloads:manifest.payloads.length,bytes:archive.size,counts:manifest.counts};
+ return summary;
 }
 
 export async function importBackupZip(db,file,onProgress=()=>{}){
@@ -126,7 +129,8 @@ export async function importBackupZip(db,file,onProgress=()=>{}){
    if(!Number.isSafeInteger(p.size)||p.size<0||p.size>MAX_ONE||!/^[a-f0-9]{64}$/i.test(p.sha256||''))throw new Error('Thông tin payload không hợp lệ.');
    total+=p.size;if(total>MAX_PAYLOAD)throw new Error('Tổng payload vượt 1 GB.');
    const entry=map.get(p.path);if(!entry||entry.uncompressedSize!==p.size)throw new Error('Thiếu payload hoặc sai kích thước: '+p.path);
-   const blob=await entry.getData(new BlobWriter());if(blob.size!==p.size||await sha256(blob)!==p.sha256.toLowerCase())throw new Error('SHA-256 không khớp: '+p.path);
+   const payloadMime=/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(p.mime||'')&&p.mime!=='application/octet-stream'?p.mime:undefined;
+   const blob=await entry.getData(new BlobWriter(payloadMime));if(blob.size!==p.size||await sha256(blob)!==p.sha256.toLowerCase())throw new Error('SHA-256 không khớp: '+p.path);
    payloadMap.set(p.path,{...p,blob});onProgress('Đã xác minh '+(i+1)+'/'+manifest.payloads.length+' payload');
   }
   for(const key of META_NAMES){

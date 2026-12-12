@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.8';
+  const APP_VERSION = '1.0.11';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -2590,11 +2590,11 @@
     const content=$('#media-content');
     const container=content?.querySelector(grid?'.media-grid':'.media-list');
     if(!container){
-      currentDisplayItems=sorted;
+      currentDisplayItems=sorted;primeFileKinds(sorted);
       await renderGroup();
       return;
     }
-    currentDisplayItems=sorted;
+    currentDisplayItems=sorted;primeFileKinds(sorted);
     const layoutBefore=captureLayout(container);
     const nodes=new Map([...container.children].map(node=>[node.dataset.sortId,node]));
     const template=document.createElement('template');
@@ -2628,7 +2628,7 @@
     const sort=currentGroup.sorting?'manual':(currentGroup.sortMode||'newest');
     const view=currentGroup.viewMode||((currentGroup.type==='image'||currentGroup.type==='video')?'grid':'list');
     const sorted=[...items].sort((a,b)=>sort==='oldest'?a.createdAt-b.createdAt:sort==='name-az'?a.name.localeCompare(b.name,'vi'):sort==='name-za'?b.name.localeCompare(a.name,'vi'):sort==='manual'?((a.manualOrder??a.order??a.createdAt)-(b.manualOrder??b.order??b.createdAt)):b.createdAt-a.createdAt);
-    currentDisplayItems=sorted;
+    currentDisplayItems=sorted;primeFileKinds(sorted);
     const scope='media:'+groupId;
     const selecting=selectionActive(scope)&&!currentGroup.sorting;
     const right='<button class="icon-button" data-action="group-menu" aria-label="Tùy chọn">⋯</button>';
@@ -3027,6 +3027,7 @@
       root.classList.toggle('is-video',video);
       playButton.textContent=media&&!media.paused?'Ⅱ':'▶';
       soundButton.textContent=media?.muted?'🔇':'🔊';
+      primeFileKinds([current(),state.items[state.index+1],state.items[state.index-1]]);
       volumeInput.value=String(Math.round(state.videoVolume*100));
       volumeValue.textContent=Math.round(state.videoVolume*100)+'%';
       const fav=$('[data-viewer="favorite"]',root);
@@ -4026,13 +4027,81 @@
     const ua=navigator.userAgent||'';
     return /iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   }
+  // ---- Tên tệp và loại tệp khi tải về / chia sẻ ----
+  // iOS dựa vào đuôi tệp và loại MIME để biết tệp là ảnh, video hay "tệp chung". Tệp không có đuôi
+  // (ví dụ "0001") sẽ không mở được và không hiện nút lưu vào Ảnh. Hàm dưới đây bổ sung đuôi/MIME đúng.
+  const FILE_EXT_BY_MIME={'image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/webp':'webp','image/heic':'heic','image/heif':'heif','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','video/x-m4v':'m4v','video/3gpp':'3gp','audio/mpeg':'mp3','audio/mp4':'m4a','application/pdf':'pdf'};
+  const MIME_BY_FILE_EXT={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',m4v:'video/x-m4v','3gp':'video/3gpp',mp3:'audio/mpeg',m4a:'audio/mp4',pdf:'application/pdf'};
+  const fileKindCache=new WeakMap();
+  function sniffFileKind(b){
+    if(!b||b.length<4)return null;
+    const ascii=(from,to)=>String.fromCharCode(...b.slice(from,to));
+    if(b[0]===0xFF&&b[1]===0xD8&&b[2]===0xFF)return {mime:'image/jpeg',ext:'jpg'};
+    if(b[0]===0x89&&ascii(1,4)==='PNG')return {mime:'image/png',ext:'png'};
+    if(ascii(0,4)==='GIF8')return {mime:'image/gif',ext:'gif'};
+    if(ascii(0,4)==='RIFF'&&b.length>=12&&ascii(8,12)==='WEBP')return {mime:'image/webp',ext:'webp'};
+    if(ascii(0,4)==='%PDF')return {mime:'application/pdf',ext:'pdf'};
+    if(b[0]===0x1A&&b[1]===0x45&&b[2]===0xDF&&b[3]===0xA3)return {mime:'video/webm',ext:'webm'};
+    if(b.length>=12&&ascii(4,8)==='ftyp'){
+      const brand=ascii(8,12);
+      if(['heic','heix','hevc','hevx','heim','heis'].includes(brand))return {mime:'image/heic',ext:'heic'};
+      if(['mif1','msf1'].includes(brand))return {mime:'image/heif',ext:'heif'};
+      if(brand==='qt  ')return {mime:'video/quicktime',ext:'mov'};
+      if(brand==='M4V '||brand==='M4VH')return {mime:'video/x-m4v',ext:'m4v'};
+      if(brand==='M4A ')return {mime:'audio/mp4',ext:'m4a'};
+      if(brand.startsWith('3gp'))return {mime:'video/3gpp',ext:'3gp'};
+      return {mime:'video/mp4',ext:'mp4'};
+    }
+    if(ascii(0,3)==='ID3'||(b[0]===0xFF&&(b[1]&0xE0)===0xE0))return {mime:'audio/mpeg',ext:'mp3'};
+    return null;
+  }
+  async function primeFileKind(item){
+    const blob=item?.blob;
+    if(!(blob instanceof Blob)||fileKindCache.has(blob))return;
+    try{
+      const bytes=new Uint8Array(await blob.slice(0,32).arrayBuffer());
+      const kind=sniffFileKind(bytes);
+      fileKindCache.set(blob,kind||{});
+    }catch{}
+  }
+  // Đọc trước vài byte đầu của tệp (nhẹ) để lúc bấm Lưu/Chia sẻ không phải chờ; share() phải chạy ngay trong thao tác chạm.
+  function primeFileKinds(items){
+    const list=(items||[]).filter(item=>item?.blob instanceof Blob&&!fileKindCache.has(item.blob)).slice(0,400);
+    if(!list.length)return;
+    (async()=>{
+      for(let i=0;i<list.length;i++){
+        await primeFileKind(list[i]);
+        if(i%10===9)await new Promise(resolve=>setTimeout(resolve,0));
+      }
+    })();
+  }
+  function resolveShareFileInfo(item){
+    const blob=item.blob;
+    const usable=value=>typeof value==='string'&&value&&value!=='application/octet-stream';
+    const sniffed=fileKindCache.get(blob)||{};
+    let name=String(item.name||'').trim().replace(/[\\/:*?"<>|]+/g,'_')||'kho-tep';
+    const match=/\.([a-z0-9]{2,5})$/i.exec(name);
+    const extFromName=match&&MIME_BY_FILE_EXT[match[1].toLowerCase()]?match[1].toLowerCase():'';
+    let mime=sniffed.mime||(usable(item.mime)?item.mime:'')||(usable(blob.type)?blob.type:'')||(extFromName?MIME_BY_FILE_EXT[extFromName]:'');
+    if(!mime)mime=item.type==='video'?'video/mp4':item.type==='image'?'image/jpeg':'application/octet-stream';
+    if(!extFromName){
+      const ext=sniffed.ext||FILE_EXT_BY_MIME[mime];
+      if(ext)name=name.replace(/\.+$/,'')+'.'+ext;
+    }
+    return {name,mime};
+  }
+  function buildShareFile(item){
+    const info=resolveShareFileInfo(item);
+    return new File([item.blob],info.name,{type:info.mime});
+  }
   function requestFileShare(items,purpose='share'){
     const valid=items.filter(item=>item?.blob instanceof Blob);
     if(!valid.length)return notify('Không tìm thấy dữ liệu tệp gốc.');
     if(!navigator.share||typeof File==='undefined'){
       return notify('Trình duyệt này chưa hỗ trợ bảng chia sẻ tệp. Hãy mở ứng dụng bằng Safari mới nhất.');
     }
-    const files=valid.map(item=>new File([item.blob],item.name||'kho-cua-tui-file',{type:item.mime||item.blob.type||'application/octet-stream'}));
+    primeFileKinds(valid);
+    const files=valid.map(buildShareFile);
     const title=files.length===1?files[0].name:(purpose==='save'?'Lưu '+files.length+' tệp':'Chia sẻ '+files.length+' tệp');
     try{
       // The canShare probe checks only the files field. Keep share() in this
@@ -4058,7 +4127,7 @@
     // Use the native file share sheet so the user can choose Save Image / Save to Files.
     if(isIOSDevice())return requestFileShare([item],'save');
     const url=URL.createObjectURL(item.blob),anchor=document.createElement('a');
-    anchor.href=url;anchor.download=item.name||'kho-cua-tui-file';
+    anchor.href=url;anchor.download=resolveShareFileInfo(item).name;
     document.body.append(anchor);anchor.click();anchor.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
@@ -4632,12 +4701,39 @@
     for(const item of musicItems){const [audio,art]=await Promise.all([get('musicAudio',item.id),get('musicArtwork',item.id)]);pack.musicItems.push({...item,audioData:audio?.blob?await fileToDataURL(audio.blob):null,artworkData:art?.blob?await fileToDataURL(art.blob):null});}
     const blob=new Blob([JSON.stringify(pack)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='kho-cua-tui-backup-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);notify(skipped?'Đã tạo bản sao lưu. Bỏ qua '+skipped+' tệp thiếu dữ liệu gốc.':'Đã tạo bản sao lưu gồm cả Music.');
   }
+  function showBackupReadyOverlay(archive,filename){
+    const mb=(archive.size/1048576).toFixed(1);
+    const overlay=document.createElement('div');overlay.className='backup-ready-overlay';
+    overlay.style.cssText='position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.6);';
+    const box=document.createElement('div');
+    box.style.cssText='width:100%;max-width:360px;background:#1c1c1e;color:#fff;border-radius:18px;padding:20px;text-align:center;font-family:inherit;';
+    box.innerHTML='<div style="font-size:18px;font-weight:700;margin-bottom:8px">Bản sao lưu đã sẵn sàng</div><div style="opacity:.8;font-size:14px;margin-bottom:16px">'+mb+' MB. Bấm nút dưới, rồi chọn <b>Lưu vào Tệp</b> để lưu file ZIP.</div>';
+    const saveBtn=document.createElement('button');saveBtn.type='button';saveBtn.textContent='Lưu / Chia sẻ ZIP';
+    saveBtn.style.cssText='display:block;width:100%;padding:14px;border:0;border-radius:12px;background:#0a84ff;color:#fff;font-size:16px;font-weight:600;margin-bottom:10px;';
+    const closeBtn=document.createElement('button');closeBtn.type='button';closeBtn.textContent='Đóng';
+    closeBtn.style.cssText='display:block;width:100%;padding:12px;border:0;border-radius:12px;background:#3a3a3c;color:#fff;font-size:15px;';
+    const file=new File([archive],filename,{type:'application/zip'});
+    // Phải gọi share() ngay trong thao tác chạm (đồng bộ) thì iOS mới cho phép.
+    saveBtn.onclick=()=>{
+      try{
+        if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
+          navigator.share({files:[file],title:filename}).catch(error=>{if(error?.name!=='AbortError')notify('Không mở được bảng chia sẻ: '+(error?.message||error));});
+        }else notify('Thiết bị không hỗ trợ chia sẻ tệp ZIP.');
+      }catch(error){notify('Không mở được bảng chia sẻ: '+(error?.message||error));}
+    };
+    closeBtn.onclick=()=>overlay.remove();
+    box.append(saveBtn,closeBtn);overlay.append(box);document.body.append(overlay);
+  }
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.8');
-      const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message));
-      notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
+      const {exportBackupZip}=await import('./backup-zip.js?v=1.0.11');
+      const ios=isIOSDevice();
+      const result=await exportBackupZip(db,message=>console.info('[ZIP backup]',message),ios?{deliver:'return'}:{});
+      if(ios&&result.archive){
+        showBackupReadyOverlay(result.archive,result.filename);
+        notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload. Bấm "Lưu / Chia sẻ ZIP" để lưu.');
+      }else notify('Đã tạo ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
     }catch(error){
       console.error('ZIP backup export failed:',error);
       notify(error.message||'Không thể tạo bản sao lưu ZIP.');
@@ -4651,7 +4747,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.8');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.11');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
