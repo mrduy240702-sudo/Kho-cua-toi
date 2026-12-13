@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.14';
+  const APP_VERSION = '1.0.15';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -1197,6 +1197,8 @@
   function setVideoOutputVolume(video,value){
     if(!video)return false;
     const volume=Math.min(1,Math.max(0,Number(value)||0));
+    // iPhone: không dùng Web Audio nữa (gây lệch/mất tiếng khi lặp và lan sang video khác). Thanh âm lượng bị ẩn trên iPhone.
+    if(isIOSWebKit())return true;
     if(isIOSWebKit()){
       if(volume>=0.999&&!videoAudioGraphs.has(video))return true;
       if(volume<0.999)iosWebAudioEnabled=true;
@@ -3009,6 +3011,7 @@
     const progress=$('#video-progress',root),clockLabel=$('#viewer-clock',root);
     const playButton=$('[data-viewer="play"]',root),soundButton=$('[data-viewer="mute"]',root);
     const volumeInput=$('#video-volume',root),volumeValue=$('#viewer-volume-value',root);
+    if(isIOSWebKit()){const row=volumeInput.closest('.viewer-volume-row');if(row)row.style.display='none';state.videoVolume=1;}
     const current=()=>state.items[state.index];
     const isVideo=item=>item?.type==='video';
     const active=()=>state.slides.get(current()?.id);
@@ -4743,7 +4746,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const mod=await import('./backup-zip.js?v=1.0.14');
+      const mod=await import('./backup-zip.js?v=1.0.15');
       if(isIOSDevice()){
         const parts=await mod.planBackupParts(db,60*1024*1024);
         const stamp=new Date().toISOString().replace(/[:.]/g,'-');
@@ -4769,7 +4772,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.14');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.15');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
