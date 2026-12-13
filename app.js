@@ -125,7 +125,7 @@
     }catch(error){console.info('Không thể khởi tạo phiên âm thanh iOS:',error);}
   }
   initializeIOSAudioSession();
-  const APP_VERSION = '1.0.13';
+  const APP_VERSION = '1.0.14';
   const APP_RELEASE_DATE = '02/12/2026';
   const APP_PLATFORM = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true ? 'PWA' : 'Web';
   // Mỗi lần điều hướng nhận một "vé"; lần render cũ hoàn thành muộn sẽ bị bỏ qua.
@@ -3292,7 +3292,8 @@
               const watchLoop=(now,meta)=>{
                 if(state.closed||slide.dead)return;
                 const duration=video.duration;
-                if(active()===slide&&!video.paused&&Number.isFinite(duration)&&duration>1&&duration-meta.mediaTime<0.12&&!video._loopJumped){
+                if(active()===slide&&!video.paused&&Number.isFinite(duration)&&duration>1&&duration-meta.mediaTime<0.12&&!video._loopJumped&&!(isIOSWebKit()&&videoAudioGraphs.has(video))){
+                  // Khi video đi qua Web Audio (đã kéo âm lượng <100%), tua sớm làm âm thanh lệch/mất tiếng; để lặp mặc định lo.
                   video._loopJumped=true;
                   try{video.currentTime=0;}catch{}
                   setTimeout(()=>{video._loopJumped=false;},600);
@@ -4742,7 +4743,7 @@
   async function exportBackupZipFromApp(){
     try{
       notify('Đang chuẩn bị bản sao lưu ZIP…');
-      const mod=await import('./backup-zip.js?v=1.0.13');
+      const mod=await import('./backup-zip.js?v=1.0.14');
       if(isIOSDevice()){
         const parts=await mod.planBackupParts(db,60*1024*1024);
         const stamp=new Date().toISOString().replace(/[:.]/g,'-');
@@ -4768,7 +4769,7 @@
       if(!confirmed)return;
       try{
         notify('Đang kiểm tra ZIP và SHA-256…');
-        const {importBackupZip}=await import('./backup-zip.js?v=1.0.13');
+        const {importBackupZip}=await import('./backup-zip.js?v=1.0.14');
         const result=await importBackupZip(db,file,message=>console.info('[ZIP restore]',message));
         notify('Đã nhập ZIP: '+result.counts.media+' mục media, '+result.payloads+' payload.');
         await settingsPage();
